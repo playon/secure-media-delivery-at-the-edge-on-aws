@@ -170,6 +170,13 @@ variable "dma_bypass_allowlist" {
   }
 }
 
+variable "normalize_metro_cache_key" {
+  type        = bool
+  description = "When true, the validator rewrites CloudFront-Viewer-Metro-Code to the constant 'allowed' after the DMA blackout decision, so the metro code no longer fragments the consumer's cache key (one entry per DMA per URI). Blocked viewers are still rejected first. The consumer cache policy must still include CloudFront-Viewer-Metro-Code so the function can read it."
+  default     = false
+  nullable    = false
+}
+
 # VID-3464: token-check enforcement mode. Parallel shape to
 # dma_enforcement_mode. Single knob covers what was previously split
 # between token_validation_enabled (bool) and enforcement mode.

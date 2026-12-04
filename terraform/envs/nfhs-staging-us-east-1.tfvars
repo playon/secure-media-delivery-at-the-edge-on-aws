@@ -187,3 +187,9 @@ dma_bypass_allowlist = [
 # → CloudWatch log — works in log mode. In enforce, blocked viewers get
 # HTTP 451 "blackout_dma" with Cache-Control: no-store.
 dma_enforcement_mode = "enforce"
+
+# TEMPORARY (staging cache-key test): rewrite CloudFront-Viewer-Metro-Code to
+# a constant after the blackout decision so the manifest cache key stops
+# varying per DMA. Revert to false (or remove) when the test ends. Prod
+# tfvars leaves this at the module default (false).
+normalize_metro_cache_key = true

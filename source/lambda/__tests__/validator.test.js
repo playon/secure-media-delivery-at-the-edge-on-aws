@@ -21,6 +21,7 @@ function render(overrides) {
   const defaults = {
     token_enforcement_mode: 'enforce',
     dma_enforcement_mode: 'off',
+    normalize_metro_cache_key: 'false',
     legacy_client_allowlist_json: '[]',
     dma_bypass_allowlist_json: '[]',
   };
@@ -1056,5 +1057,39 @@ describe('CTA validator signing rotation — real COSE HMAC', () => {
     const restriction = new Map([[CATU.PATH, new Map([[MATCH.PREFIX, '/other/']])]]);
     const result = await validator({ signingKey: previousKey, expiresAt: null }).handler(requestFor(previousKey, [[CAT.CATU, restriction]]));
     expect(result.statusCode).toBe(401);
+  });
+});
+
+describe('CTA validator — metro cache-key normalization', () => {
+  const on = { dma_enforcement_mode: 'enforce', token_enforcement_mode: 'off', normalize_metro_cache_key: 'true' };
+
+  test('blocked metro still gets 451 when normalization is on', async () => {
+    const { handler } = loadValidator(render(on), { 'blackout:abc': '602,524' });
+    const res = await handler(makeRequest({ uri: '/broadcast/abc/720p30/live.m3u8', metroCode: 602 }));
+    expect(res.statusCode).toBe(451);
+  });
+
+  test('allowed metro is rewritten to the constant', async () => {
+    const { handler } = loadValidator(render(on), { 'blackout:abc': '602,524' });
+    const res = await handler(makeRequest({ uri: '/broadcast/abc/720p30/live.m3u8', metroCode: 501 }));
+    expect(res.headers['cloudfront-viewer-metro-code'].value).toBe('allowed');
+  });
+
+  test('broadcast with no blackout entry is also rewritten', async () => {
+    const { handler } = loadValidator(render(on), {});
+    const res = await handler(makeRequest({ uri: '/broadcast/never-seen/720p30/live.m3u8', metroCode: 820 }));
+    expect(res.headers['cloudfront-viewer-metro-code'].value).toBe('allowed');
+  });
+
+  test('missing metro header stays missing', async () => {
+    const { handler } = loadValidator(render(on), {});
+    const res = await handler(makeRequest({ uri: '/broadcast/abc/720p30/live.m3u8' }));
+    expect(res.headers['cloudfront-viewer-metro-code']).toBeUndefined();
+  });
+
+  test('flag off leaves the metro value untouched', async () => {
+    const { handler } = loadValidator(render({ dma_enforcement_mode: 'enforce', token_enforcement_mode: 'off' }), {});
+    const res = await handler(makeRequest({ uri: '/broadcast/abc/720p30/live.m3u8', metroCode: 820 }));
+    expect(res.headers['cloudfront-viewer-metro-code'].value).toBe('820');
   });
 });

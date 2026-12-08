@@ -4,6 +4,7 @@ import cf from 'cloudfront';
 var TOKEN_ENFORCEMENT_MODE = "${token_enforcement_mode}";
 var DMA_ENFORCEMENT_MODE = "${dma_enforcement_mode}";
 var NORMALIZE_METRO_CACHE_KEY = ${normalize_metro_cache_key};
+var NORMALIZE_APP_NAME_CACHE_KEY = ${normalize_app_name_cache_key};
 var STRIP_ORIGIN_HEADER = ${strip_origin_header};
 
 // Pre-compile UA allowlists at init (cheap-per-request linear scan).
@@ -113,6 +114,20 @@ function normalizeMetroForCacheKey(request) {
     if (NORMALIZE_METRO_CACHE_KEY) delete request.headers["cloudfront-viewer-metro-code"];
 }
 
+// Apply before any log-mode failure can forward a request.
+function normalizeAppNameForCacheKey(request) {
+    if (!NORMALIZE_APP_NAME_CACHE_KEY) return;
+    var header = request.headers["x-app-name"];
+    if (!header) return;
+    var match = header.value === "nfhs-roku";
+    var values = header.multiValue || [];
+    for (var i = 0; i < values.length && !match; i++) {
+        match = values[i].value === "nfhs-roku";
+    }
+    if (match) request.headers["x-app-name"] = { value: "nfhs-roku" };
+    else delete request.headers["x-app-name"];
+}
+
 // Shared UA-vs-patterns matcher. `patterns` is a pre-compiled RegExp
 // array from compilePatterns(). Returns the matched RegExp.source
 // string or null. Two separate allowlists (token check, DMA gate) call
@@ -149,6 +164,7 @@ function validateClaims(payload, request, viewerIp) {
 async function handler(event) {
     try {
         var request = event.request;
+        normalizeAppNameForCacheKey(request);
         if (STRIP_ORIGIN_HEADER) delete request.headers.origin;
         if (request.method === 'OPTIONS') {
             return {

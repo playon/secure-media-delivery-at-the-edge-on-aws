@@ -184,6 +184,13 @@ variable "strip_origin_header" {
   nullable    = false
 }
 
+variable "normalize_app_name_cache_key" {
+  type        = bool
+  description = "When true, the validator keeps only the exact X-App-Name value 'nfhs-roku' and removes all other values before cache lookup. This also changes the header forwarded to the origin. Enable only after all consumers of the shared validator have been checked. Cache policies must include X-App-Name to separate the Roku cache entry."
+  default     = false
+  nullable    = false
+}
+
 # VID-3464: token-check enforcement mode. Parallel shape to
 # dma_enforcement_mode. Single knob covers what was previously split
 # between token_validation_enabled (bool) and enforcement mode.

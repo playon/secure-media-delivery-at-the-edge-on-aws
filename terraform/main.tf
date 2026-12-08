@@ -82,6 +82,7 @@ resource "aws_cloudfront_function" "validator" {
   code = replace(templatefile("${path.module}/../source/lambda/cta_token_validator.js.tftpl", {
     dma_enforcement_mode         = var.dma_enforcement_mode
     normalize_metro_cache_key    = var.normalize_metro_cache_key
+    normalize_app_name_cache_key = var.normalize_app_name_cache_key
     strip_origin_header          = var.strip_origin_header
     token_enforcement_mode       = var.token_enforcement_mode
     legacy_client_allowlist_json = jsonencode(var.legacy_client_allowlist)

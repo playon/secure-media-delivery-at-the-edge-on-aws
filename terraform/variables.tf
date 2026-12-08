@@ -177,6 +177,13 @@ variable "normalize_metro_cache_key" {
   nullable    = false
 }
 
+variable "strip_origin_header" {
+  type        = bool
+  description = "When true, remove Origin from viewer requests before cache lookup. This shared validator affects all consumers; test CORS and origin behavior before deployment."
+  default     = false
+  nullable    = false
+}
+
 # VID-3464: token-check enforcement mode. Parallel shape to
 # dma_enforcement_mode. Single knob covers what was previously split
 # between token_validation_enabled (bool) and enforcement mode.

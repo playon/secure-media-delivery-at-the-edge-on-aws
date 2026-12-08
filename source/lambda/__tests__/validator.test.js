@@ -1074,16 +1074,16 @@ describe('CTA validator — metro cache-key normalization', () => {
     expect(res.statusCode).toBe(451);
   });
 
-  test('allowed metro is rewritten to the constant', async () => {
+  test('allowed metro is removed after the blackout check', async () => {
     const { handler } = loadValidator(render(on), { 'blackout:abc': '602,524' });
     const res = await handler(makeRequest({ uri: '/broadcast/abc/720p30/live.m3u8', metroCode: 501 }));
-    expect(res.headers['cloudfront-viewer-metro-code'].value).toBe('allowed');
+    expect(res.headers['cloudfront-viewer-metro-code']).toBeUndefined();
   });
 
-  test('broadcast with no blackout entry is also rewritten', async () => {
+  test('broadcast with no blackout entry also has metro removed', async () => {
     const { handler } = loadValidator(render(on), {});
     const res = await handler(makeRequest({ uri: '/broadcast/never-seen/720p30/live.m3u8', metroCode: 820 }));
-    expect(res.headers['cloudfront-viewer-metro-code'].value).toBe('allowed');
+    expect(res.headers['cloudfront-viewer-metro-code']).toBeUndefined();
   });
 
   test('missing metro header stays missing', async () => {

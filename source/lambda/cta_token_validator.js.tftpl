@@ -107,14 +107,9 @@ async function checkDmaBlackout(request, kvs) {
     return null;
 }
 
-// Collapses the metro code after the blackout decision so the cache key
-// does not fragment per DMA. Blocked viewers were already rejected by
-// checkDmaBlackout; this only changes the value the cache key sees.
+// Remove the metro header only after the blackout check has used it.
 function normalizeMetroForCacheKey(request) {
-    if (!NORMALIZE_METRO_CACHE_KEY) return;
-    if (request.headers["cloudfront-viewer-metro-code"]) {
-        request.headers["cloudfront-viewer-metro-code"] = { value: "allowed" };
-    }
+    if (NORMALIZE_METRO_CACHE_KEY) delete request.headers["cloudfront-viewer-metro-code"];
 }
 
 // Shared UA-vs-patterns matcher. `patterns` is a pre-compiled RegExp

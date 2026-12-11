@@ -177,13 +177,6 @@ variable "normalize_metro_cache_key" {
   nullable    = false
 }
 
-variable "strip_origin_header" {
-  type        = bool
-  description = "When true, remove Origin from viewer requests before cache lookup. This shared validator affects all consumers; test CORS and origin behavior before deployment."
-  default     = false
-  nullable    = false
-}
-
 variable "normalize_app_name_cache_key" {
   type        = bool
   description = "When true, the validator keeps only the exact X-App-Name value 'nfhs-roku' and removes all other values before cache lookup. This also changes the header forwarded to the origin. Enable only after all consumers of the shared validator have been checked. Cache policies must include X-App-Name to separate the Roku cache entry."

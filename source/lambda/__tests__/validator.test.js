@@ -23,7 +23,6 @@ function render(overrides) {
     dma_enforcement_mode: 'off',
     normalize_metro_cache_key: 'false',
     normalize_app_name_cache_key: 'false',
-    strip_origin_header: 'false',
     legacy_client_allowlist_json: '[]',
     dma_bypass_allowlist_json: '[]',
   };
@@ -1067,32 +1066,18 @@ describe('CTA validator signing rotation — real COSE HMAC', () => {
   });
 });
 
-describe("CTA validator — Origin stripping", () => {
-  test("flag on removes Origin from forwarded requests", async () => {
-    const { handler } = loadValidator(render({ strip_origin_header: "true", token_enforcement_mode: "off" }), {});
-    const event = makeRequest({ extraHeaders: { Origin: "https://example.com" } });
-    const res = await handler(event);
-    expect(res.headers.origin).toBeUndefined();
-  });
-
-  test("flag off keeps Origin", async () => {
+describe("CTA validator — Origin forwarding", () => {
+  test("forwarded requests keep Origin", async () => {
     const { handler } = loadValidator(render({ token_enforcement_mode: "off" }), {});
     const event = makeRequest({ extraHeaders: { Origin: "https://example.com" } });
     const res = await handler(event);
     expect(res.headers.origin.value).toBe("https://example.com");
   });
 
-  test("Origin is removed when KVS setup fails in log mode", async () => {
-    const { handler } = loadValidator(render({ strip_origin_header: "true", token_enforcement_mode: "log" }), {}, { kvs: () => { throw new Error("kvs_error"); } });
+  test("Origin is kept when KVS setup fails in log mode", async () => {
+    const { handler } = loadValidator(render({ token_enforcement_mode: "log" }), {}, { kvs: () => { throw new Error("kvs_error"); } });
     const res = await handler(makeRequest({ extraHeaders: { Origin: "https://example.com" } }));
-    expect(res.headers.origin).toBeUndefined();
-  });
-
-  test("OPTIONS keeps its CORS response", async () => {
-    const { handler } = loadValidator(render({ strip_origin_header: "true" }), {});
-    const res = await handler(makeRequest({ method: "OPTIONS", extraHeaders: { Origin: "https://example.com" } }));
-    expect(res.statusCode).toBe(204);
-    expect(res.headers["access-control-allow-origin"].value).toBe("*");
+    expect(res.headers.origin.value).toBe("https://example.com");
   });
 });
 

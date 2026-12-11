@@ -5,7 +5,6 @@ var TOKEN_ENFORCEMENT_MODE = "${token_enforcement_mode}";
 var DMA_ENFORCEMENT_MODE = "${dma_enforcement_mode}";
 var NORMALIZE_METRO_CACHE_KEY = ${normalize_metro_cache_key};
 var NORMALIZE_APP_NAME_CACHE_KEY = ${normalize_app_name_cache_key};
-var STRIP_ORIGIN_HEADER = ${strip_origin_header};
 
 // Pre-compile UA allowlists at init (cheap-per-request linear scan).
 // Wrapped in try/catch per entry — Terraform's plan-time regexall is
@@ -165,7 +164,6 @@ async function handler(event) {
     try {
         var request = event.request;
         normalizeAppNameForCacheKey(request);
-        if (STRIP_ORIGIN_HEADER) delete request.headers.origin;
         if (request.method === 'OPTIONS') {
             return {
                 statusCode: 204,

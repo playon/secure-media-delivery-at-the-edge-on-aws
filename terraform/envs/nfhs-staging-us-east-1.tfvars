@@ -188,8 +188,11 @@ dma_bypass_allowlist = [
 # HTTP 451 "blackout_dma" with Cache-Control: no-store.
 dma_enforcement_mode = "enforce"
 
-# TEMPORARY (staging cache-key test): rewrite CloudFront-Viewer-Metro-Code to
-# a constant after the blackout decision so the manifest cache key stops
-# varying per DMA. Revert to false (or remove) when the test ends. Prod
-# tfvars leaves this at the module default (false).
+# TEMPORARY (staging cache-key test): remove CloudFront-Viewer-Metro-Code
+# after the blackout check. Revert to false (or remove) when the test ends.
+# Prod tfvars leaves this at the module default (false).
 normalize_metro_cache_key = true
+
+# CAP-411: keep nfhs-roku and remove other X-App-Name values in staging.
+# This shared validator also changes the header sent to every staging origin.
+normalize_app_name_cache_key = true

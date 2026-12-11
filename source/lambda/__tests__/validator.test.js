@@ -22,6 +22,7 @@ function render(overrides) {
     token_enforcement_mode: 'enforce',
     dma_enforcement_mode: 'off',
     normalize_metro_cache_key: 'false',
+    normalize_app_name_cache_key: 'false',
     legacy_client_allowlist_json: '[]',
     dma_bypass_allowlist_json: '[]',
   };
@@ -47,7 +48,7 @@ function loadValidator(rendered, kvsMap, opts) {
     },
   };
   const cfMock = {
-    kvs: () => kvs,
+    kvs: (opts && opts.kvs) || (() => kvs),
     cwt: { validateToken },
   };
 
@@ -1065,6 +1066,212 @@ describe('CTA validator signing rotation — real COSE HMAC', () => {
   });
 });
 
+describe("CTA validator — Origin forwarding", () => {
+  test("forwarded requests keep Origin", async () => {
+    const { handler } = loadValidator(render({ token_enforcement_mode: "off" }), {});
+    const event = makeRequest({ extraHeaders: { Origin: "https://example.com" } });
+    const res = await handler(event);
+    expect(res.headers.origin.value).toBe("https://example.com");
+  });
+
+  test("Origin is kept when KVS setup fails in log mode", async () => {
+    const { handler } = loadValidator(render({ token_enforcement_mode: "log" }), {}, { kvs: () => { throw new Error("kvs_error"); } });
+    const res = await handler(makeRequest({ extraHeaders: { Origin: "https://example.com" } }));
+    expect(res.headers.origin.value).toBe("https://example.com");
+  });
+});
+
+describe("CTA validator — X-App-Name cache-key grouping", () => {
+  const on = {
+    normalize_app_name_cache_key: "true",
+    token_enforcement_mode: "off",
+  };
+
+  test.each([
+    [undefined, undefined],
+    [{ value: "nfhs-roku" }, "nfhs-roku"],
+    [{ value: "other" }, undefined],
+    [{ value: "" }, undefined],
+    [{ value: "NFHS-ROKU" }, undefined],
+    [{ value: " nfhs-roku" }, undefined],
+    [{ value: "nfhs-roku,other" }, undefined],
+    [
+      {
+        value: "other",
+        multiValue: [{ value: "other" }, { value: "nfhs-roku" }],
+      },
+      "nfhs-roku",
+    ],
+    [
+      {
+        value: "nfhs-roku",
+        multiValue: [{ value: "nfhs-roku" }, { value: "other" }],
+      },
+      "nfhs-roku",
+    ],
+    [
+      {
+        value: "other",
+        multiValue: [{ value: "other" }, { value: "NFHS-ROKU" }],
+      },
+      undefined,
+    ],
+    [
+      {
+        value: "other",
+        multiValue: [{ value: "nfhs-roku" }, { value: "nfhs-roku" }],
+      },
+      "nfhs-roku",
+    ],
+  ])("groups header %p as %p", async (header, expected) => {
+    const { handler } = loadValidator(render(on), {});
+    const event = makeRequest();
+    if (header) event.request.headers["x-app-name"] = header;
+    const res = await handler(event);
+    expect(res).toBe(event.request);
+    if (expected)
+      expect(res.headers["x-app-name"]).toEqual({ value: expected });
+    else expect(res.headers["x-app-name"]).toBeUndefined();
+  });
+
+  test("flag off preserves all original values", async () => {
+    const { handler } = loadValidator(
+      render({ token_enforcement_mode: "off" }),
+      {},
+    );
+    const event = makeRequest();
+    const header = {
+      value: "other",
+      multiValue: [{ value: "other" }, { value: "nfhs-roku" }],
+    };
+    event.request.headers["x-app-name"] = header;
+    expect((await handler(event)).headers["x-app-name"]).toBe(header);
+  });
+
+  test.each([
+    ["token off", { token_enforcement_mode: "off" }, {}, {}, {}],
+    [
+      "legacy bypass",
+      { legacy_client_allowlist_json: '["^Roku"]' },
+      {},
+      {},
+      { userAgent: "Roku/DVP" },
+    ],
+    [
+      "valid token",
+      {},
+      { "key:default": "key" },
+      { validateToken: () => ({ payload: {} }) },
+      { extraHeaders: { "CTA-Common-Access-Token": "token" } },
+    ],
+    [
+      "missing token in log mode",
+      { token_enforcement_mode: "log" },
+      { "key:default": "key" },
+      {},
+      {},
+    ],
+    [
+      "invalid token in log mode",
+      { token_enforcement_mode: "log" },
+      { "key:default": "key" },
+      {},
+      { extraHeaders: { "CTA-Common-Access-Token": "bad" } },
+    ],
+    [
+      "KVS failure in log mode",
+      { token_enforcement_mode: "log" },
+      {},
+      {
+        kvs: () => {
+          throw new Error("kvs_error");
+        },
+      },
+      {},
+    ],
+    [
+      "DMA log mode",
+      { token_enforcement_mode: "off", dma_enforcement_mode: "log" },
+      { "blackout:abc": "602" },
+      {},
+      { metroCode: 602 },
+    ],
+    [
+      "DMA bypass",
+      {
+        token_enforcement_mode: "off",
+        dma_enforcement_mode: "enforce",
+        dma_bypass_allowlist_json: '["^Roku"]',
+      },
+      { "blackout:abc": "602" },
+      {},
+      { metroCode: 602, userAgent: "Roku/DVP" },
+    ],
+  ])(
+    "%s forwards the grouped header",
+    async (_name, config, keys, opts, requestOptions) => {
+      const { handler } = loadValidator(
+        render({ ...config, normalize_app_name_cache_key: "true" }),
+        keys,
+        opts,
+      );
+      for (const [header, expected] of [
+        [
+          {
+            value: "other",
+            multiValue: [{ value: "other" }, { value: "nfhs-roku" }],
+          },
+          "nfhs-roku",
+        ],
+        [{ value: "other" }, undefined],
+      ]) {
+        const event = makeRequest(requestOptions);
+        event.request.headers["x-app-name"] = header;
+        const res = await handler(event);
+        expect(res).toBe(event.request);
+        if (expected)
+          expect(res.headers["x-app-name"]).toEqual({ value: expected });
+        else expect(res.headers["x-app-name"]).toBeUndefined();
+      }
+    },
+  );
+
+  test("DMA and token enforcement still reject", async () => {
+    const event = makeRequest({
+      metroCode: 602,
+      extraHeaders: { "X-App-Name": "other" },
+    });
+    const dma = loadValidator(
+      render({ ...on, dma_enforcement_mode: "enforce" }),
+      { "blackout:abc": "602" },
+    );
+    expect((await dma.handler(event)).statusCode).toBe(451);
+    const token = loadValidator(
+      render({ normalize_app_name_cache_key: "true" }),
+      { "key:default": "key" },
+    );
+    expect(
+      (
+        await token.handler(
+          makeRequest({ extraHeaders: { "X-App-Name": "nfhs-roku" } }),
+        )
+      ).statusCode,
+    ).toBe(401);
+  });
+
+  test("OPTIONS still returns the preflight response", async () => {
+    const { handler } = loadValidator(render(on), {});
+    const res = await handler(
+      makeRequest({
+        method: "OPTIONS",
+        extraHeaders: { "X-App-Name": "other" },
+      }),
+    );
+    expect(res.statusCode).toBe(204);
+    expect(res.headers["access-control-allow-origin"].value).toBe("*");
+  });
+});
+
 describe('CTA validator — metro cache-key normalization', () => {
   const on = { dma_enforcement_mode: 'enforce', token_enforcement_mode: 'off', normalize_metro_cache_key: 'true' };
 
@@ -1074,16 +1281,16 @@ describe('CTA validator — metro cache-key normalization', () => {
     expect(res.statusCode).toBe(451);
   });
 
-  test('allowed metro is rewritten to the constant', async () => {
+  test('allowed metro is removed after the blackout check', async () => {
     const { handler } = loadValidator(render(on), { 'blackout:abc': '602,524' });
     const res = await handler(makeRequest({ uri: '/broadcast/abc/720p30/live.m3u8', metroCode: 501 }));
-    expect(res.headers['cloudfront-viewer-metro-code'].value).toBe('allowed');
+    expect(res.headers['cloudfront-viewer-metro-code']).toBeUndefined();
   });
 
-  test('broadcast with no blackout entry is also rewritten', async () => {
+  test('broadcast with no blackout entry also has metro removed', async () => {
     const { handler } = loadValidator(render(on), {});
     const res = await handler(makeRequest({ uri: '/broadcast/never-seen/720p30/live.m3u8', metroCode: 820 }));
-    expect(res.headers['cloudfront-viewer-metro-code'].value).toBe('allowed');
+    expect(res.headers['cloudfront-viewer-metro-code']).toBeUndefined();
   });
 
   test('missing metro header stays missing', async () => {

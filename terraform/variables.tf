@@ -172,7 +172,14 @@ variable "dma_bypass_allowlist" {
 
 variable "normalize_metro_cache_key" {
   type        = bool
-  description = "When true, the validator rewrites CloudFront-Viewer-Metro-Code to the constant 'allowed' after the DMA blackout decision, so the metro code no longer fragments the consumer's cache key (one entry per DMA per URI). Blocked viewers are still rejected first. The consumer cache policy must still include CloudFront-Viewer-Metro-Code so the function can read it."
+  description = "When true, remove CloudFront-Viewer-Metro-Code after the DMA blackout check. The consumer cache policy must still include the header so the function can read it. Verify cache and origin behavior in staging before deployment."
+  default     = false
+  nullable    = false
+}
+
+variable "normalize_app_name_cache_key" {
+  type        = bool
+  description = "When true, the validator keeps only the exact X-App-Name value 'nfhs-roku' and removes all other values before cache lookup. This also changes the header forwarded to the origin. Enable only after all consumers of the shared validator have been checked. Cache policies must include X-App-Name to separate the Roku cache entry."
   default     = false
   nullable    = false
 }

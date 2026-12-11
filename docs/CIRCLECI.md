@@ -13,7 +13,7 @@ unit-tests ────┘                       (optional manual click)
 ```
 
 - `static-checks` — `terraform fmt -check` + `terraform init -backend=false` + `terraform validate`. No AWS creds. Halts cleanly on refs where `terraform/` isn't present.
-- `unit-tests` — jest on the validator CloudFront Function.
+- `unit-tests` — Node syntax lint, a CloudFront-specific lint check on the rendered validator template, and jest. The lint rejects `await` inside call arguments; it does not replace `TestFunction` against the CloudFront runtime.
 - `plan-branch` — `terraform init` (with backend) → `terraform plan -out=tfplan.binary`. Uploads the plan as an artifact so reviewers see the exact diff. Read-only from AWS's perspective. Persists the plan workspace so a follow-on apply from the branch can consume it without re-planning.
 - `approve-stage-from-branch` — **optional** manual gate. Only click if you want to apply THIS branch's plan to stage. Merges do not fire it. Skipping it costs nothing.
 - `apply-stage-from-branch` — same job as `apply-stage`; attaches the workspace and runs `terraform apply tfplan.binary`. Leaf — no chain to prod from a branch.

@@ -3,6 +3,7 @@ import cf from 'cloudfront';
 
 var TOKEN_ENFORCEMENT_MODE = "${token_enforcement_mode}";
 var DMA_ENFORCEMENT_MODE = "${dma_enforcement_mode}";
+var NORMALIZE_METRO_CACHE_KEY = ${normalize_metro_cache_key};
 
 // Pre-compile UA allowlists at init (cheap-per-request linear scan).
 // Wrapped in try/catch per entry — Terraform's plan-time regexall is
@@ -106,6 +107,16 @@ async function checkDmaBlackout(request, kvs) {
     return null;
 }
 
+// Collapses the metro code after the blackout decision so the cache key
+// does not fragment per DMA. Blocked viewers were already rejected by
+// checkDmaBlackout; this only changes the value the cache key sees.
+function normalizeMetroForCacheKey(request) {
+    if (!NORMALIZE_METRO_CACHE_KEY) return;
+    if (request.headers["cloudfront-viewer-metro-code"]) {
+        request.headers["cloudfront-viewer-metro-code"] = { value: "allowed" };
+    }
+}
+
 // Shared UA-vs-patterns matcher. `patterns` is a pre-compiled RegExp
 // array from compilePatterns(). Returns the matched RegExp.source
 // string or null. Two separate allowlists (token check, DMA gate) call
@@ -172,6 +183,7 @@ async function handler(event) {
         // DMA runs before token bypass — enforced even when token=off.
         var dmaResponse = await checkDmaBlackout(request, kvs);
         if (dmaResponse) return dmaResponse;
+        normalizeMetroForCacheKey(request);
 
         if (TOKEN_ENFORCEMENT_MODE === "off") return request;
 
@@ -202,7 +214,10 @@ async function handler(event) {
             cwt = cf.cwt.validateToken(tokenBytes, { key: signingKey });
         } catch (currentError) {
             var previous;
-            try { previous = JSON.parse(await kvs.get("key:previous")); } catch (e) { throw currentError; }
+            try {
+                var previousRaw = await kvs.get("key:previous");
+                previous = JSON.parse(previousRaw);
+            } catch (e) { throw currentError; }
             if (!previous || typeof previous.signingKey !== "string" || !previous.signingKey ||
                 (previous.expiresAt !== null && (!Number.isFinite(previous.expiresAt) ||
                  previous.expiresAt <= Date.now() / 1000))) throw currentError;
